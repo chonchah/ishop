@@ -39,4 +39,24 @@ export interface NewProductInput {
   unit: string
 }
 
+export interface PortableListItem {
+  name: string
+  provider: string
+  category: string
+  price: number
+  quantity: number
+  unit: string
+  checked: boolean
+}
+
+export interface PortableList {
+  v: 1
+  list: {
+    name: string
+    date: string
+    status: Status
+    items: PortableListItem[]
+  }
+}
+
 export type ReferenceKey = 'providers' | 'categories' | 'units'

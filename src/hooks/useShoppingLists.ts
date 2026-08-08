@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { deleteList as dbDeleteList, getAllLists, newId, putList } from '../lib/db'
 import { todayISO } from '../lib/format'
-import type { ListItem, ShoppingList } from '../lib/types'
+import type { ListItem, PortableList, ShoppingList } from '../lib/types'
 
 function computeTotal(items: ListItem[]): number {
   return items.reduce((sum, item) => sum + item.price * item.quantity, 0)
@@ -140,6 +140,33 @@ export function useShoppingLists() {
     [],
   )
 
+  const importList = useCallback(
+    (portable: PortableList): ShoppingList => {
+      const items: ListItem[] = portable.list.items.map((item) => ({
+        id: newId(),
+        productId: newId(),
+        name: item.name,
+        provider: item.provider,
+        category: item.category,
+        price: item.price,
+        quantity: item.quantity,
+        unit: item.unit || 'UN',
+        checked: Boolean(item.checked),
+      }))
+      const list: ShoppingList = {
+        id: newId(),
+        name: portable.list.name,
+        date: portable.list.date,
+        status: portable.list.status,
+        items,
+        totalAmount: computeTotal(items),
+      }
+      persist(list)
+      return list
+    },
+    [persist],
+  )
+
   return {
     lists,
     ready,
@@ -147,6 +174,7 @@ export function useShoppingLists() {
     updateListMeta,
     removeList,
     duplicateList,
+    importList,
     addListItem,
     updateListItem,
     removeListItem,

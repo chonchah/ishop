@@ -31,6 +31,7 @@ export default function App() {
     updateListMeta,
     removeList,
     duplicateList,
+    importList,
     addListItem,
     updateListItem,
     removeListItem,
@@ -60,6 +61,7 @@ export default function App() {
             onUpdateList={updateListMeta}
             onDeleteList={removeList}
             onDuplicateList={duplicateList}
+            onImportList={importList}
             onOpenList={(id) => setView({ name: 'list', listId: id })}
           />
         </div>

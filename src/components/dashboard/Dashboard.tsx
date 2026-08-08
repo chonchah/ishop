@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import type { ShoppingList, Status } from '../../lib/types'
+import type { PortableList, ShoppingList, Status } from '../../lib/types'
 import { ListCard } from './ListCard'
 import { ListFormModal } from './ListFormModal'
+import { ShareModal } from './ShareModal'
+import { ScanModal } from './ScanModal'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 
 interface DashboardProps {
@@ -10,6 +12,7 @@ interface DashboardProps {
   onUpdateList: (id: string, meta: Partial<Pick<ShoppingList, 'name' | 'date' | 'status'>>) => void
   onDeleteList: (id: string) => void
   onDuplicateList: (id: string) => void
+  onImportList: (portable: PortableList) => void
   onOpenList: (id: string) => void
 }
 
@@ -19,11 +22,14 @@ export function Dashboard({
   onUpdateList,
   onDeleteList,
   onDuplicateList,
+  onImportList,
   onOpenList,
 }: DashboardProps) {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<ShoppingList | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ShoppingList | null>(null)
+  const [shareTarget, setShareTarget] = useState<ShoppingList | null>(null)
+  const [scanOpen, setScanOpen] = useState(false)
 
   const sorted = [...lists].sort((a, b) => (a.status === b.status ? b.date.localeCompare(a.date) : a.status === 'active' ? -1 : 1))
 
@@ -45,19 +51,32 @@ export function Dashboard({
             {lists.length} {lists.length === 1 ? 'LISTA GUARDADA' : 'LISTAS GUARDADAS'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(null)
-            setFormOpen(true)
-          }}
-          className="btn-primary shrink-0"
-        >
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          NUEVA LISTA
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setScanOpen(true)}
+            className="btn-secondary flex items-center gap-1.5"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2" />
+              <path d="M7 12h10" />
+            </svg>
+            ESCANEAR
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null)
+              setFormOpen(true)
+            }}
+            className="btn-primary shrink-0"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            NUEVA LISTA
+          </button>
+        </div>
       </header>
 
       {sorted.length === 0 ? (
@@ -92,6 +111,7 @@ export function Dashboard({
                 setFormOpen(true)
               }}
               onDuplicate={() => onDuplicateList(list.id)}
+              onShare={() => setShareTarget(list)}
               onDelete={() => setDeleteTarget(list)}
             />
           ))}
@@ -122,6 +142,21 @@ export function Dashboard({
           setDeleteTarget(null)
         }}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ShareModal
+        open={shareTarget != null}
+        list={shareTarget}
+        onClose={() => setShareTarget(null)}
+      />
+
+      <ScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onImport={(portable) => {
+          onImportList(portable)
+          setScanOpen(false)
+        }}
       />
     </div>
   )
