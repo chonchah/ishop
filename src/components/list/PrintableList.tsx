@@ -19,6 +19,21 @@ export const PrintableList = forwardRef<HTMLDivElement, PrintableListProps>(func
   { name, date, totalAmount, stores },
   ref,
 ) {
+  const pendingTotal = stores.reduce(
+    (sum, store) =>
+      sum +
+      store.categories.reduce(
+        (s, group) =>
+          s +
+          group.items.reduce(
+            (acc, item) => acc + (item.checked ? 0 : item.price * item.quantity),
+            0,
+          ),
+        0,
+      ),
+    0,
+  )
+
   return (
     <div aria-hidden="true" className="fixed left-[-9999px] top-0">
       <div
@@ -79,7 +94,11 @@ export const PrintableList = forwardRef<HTMLDivElement, PrintableListProps>(func
         })}
 
         <div className="mt-4 border-t-2 border-black pt-2">
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="font-bold uppercase">TOTAL PENDIENTE</span>
+            <span className="font-bold">{formatCurrency(pendingTotal)}</span>
+          </div>
+          <div className="mt-1 flex items-baseline justify-between gap-3">
             <span className="text-sm font-bold uppercase">TOTAL ESTIMADO</span>
             <span className="text-lg font-bold">{formatCurrency(totalAmount)}</span>
           </div>

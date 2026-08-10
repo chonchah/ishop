@@ -42,6 +42,34 @@ interface StoreGroup {
   categories: { category: string; items: ListItem[] }[]
 }
 
+function groupItems(items: ListItem[]): StoreGroup[] {
+  const byStore = new Map<string, Map<string, ListItem[]>>()
+  for (const item of items) {
+    const store = item.provider || 'SIN TIENDA'
+    const category = item.category || 'SIN CATEGORÍA'
+    let storeMap = byStore.get(store)
+    if (!storeMap) {
+      storeMap = new Map()
+      byStore.set(store, storeMap)
+    }
+    let categoryItems = storeMap.get(category)
+    if (!categoryItems) {
+      categoryItems = []
+      storeMap.set(category, categoryItems)
+    }
+    categoryItems.push(item)
+  }
+  return [...byStore.entries()]
+    .map(([provider, categoryMap]) => ({
+      provider,
+      categories: [...categoryMap.entries()].map(([category, items]) => ({
+        category,
+        items,
+      })),
+    }))
+    .sort((a, b) => a.provider.localeCompare(b.provider))
+}
+
 export function ActiveList({
   list,
   products,
@@ -60,6 +88,8 @@ export function ActiveList({
   onRemoveItem,
 }: ActiveListProps) {
   const [query, setQuery] = useState('')
+  const [listFilter, setListFilter] = useState('')
+  const [tab, setTab] = useState<'pending' | 'completed'>('pending')
   const [registeringName, setRegisteringName] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<ListItem | null>(null)
   const [isGeneratingTicket, setIsGeneratingTicket] = useState(false)
@@ -67,35 +97,32 @@ export function ActiveList({
   const ticketRef = useRef<HTMLDivElement>(null)
 
   const checkedCount = list.items.filter((item) => item.checked).length
+  const pendingCount = list.items.length - checkedCount
   const totalCount = list.items.length
+  const selectedAmount = list.items.reduce(
+    (sum, item) => (item.checked ? sum + item.price * item.quantity : sum),
+    0,
+  )
+  const pendingAmount = list.totalAmount - selectedAmount
 
-  const stores = useMemo<StoreGroup[]>(() => {
-    const byStore = new Map<string, Map<string, ListItem[]>>()
-    for (const item of list.items) {
-      const store = item.provider || 'SIN TIENDA'
-      const category = item.category || 'SIN CATEGORÍA'
-      let storeMap = byStore.get(store)
-      if (!storeMap) {
-        storeMap = new Map()
-        byStore.set(store, storeMap)
-      }
-      let categoryItems = storeMap.get(category)
-      if (!categoryItems) {
-        categoryItems = []
-        storeMap.set(category, categoryItems)
-      }
-      categoryItems.push(item)
+  const allStores = useMemo<StoreGroup[]>(() => groupItems(list.items), [list.items])
+
+  const { pendingStores, completedStores, hasFilter } = useMemo(() => {
+    const filter = normalize(listFilter)
+    const items = filter
+      ? list.items.filter(
+          (item) =>
+            item.name.includes(filter) ||
+            item.provider.includes(filter) ||
+            item.category.includes(filter),
+        )
+      : list.items
+    return {
+      pendingStores: groupItems(items.filter((item) => !item.checked)),
+      completedStores: groupItems(items.filter((item) => item.checked)),
+      hasFilter: filter !== '',
     }
-    return [...byStore.entries()]
-      .map(([provider, categoryMap]) => ({
-        provider,
-        categories: [...categoryMap.entries()].map(([category, items]) => ({
-          category,
-          items,
-        })),
-      }))
-      .sort((a, b) => a.provider.localeCompare(b.provider))
-  }, [list.items])
+  }, [list.items, listFilter])
 
   function handleSearchSubmit(raw: string) {
     const name = normalize(raw)
@@ -180,6 +207,19 @@ export function ActiveList({
   }
 
   const isCompleted = list.status === 'completed'
+
+  function renderStores(storeGroups: StoreGroup[]) {
+    return storeGroups.map((store) => (
+      <StoreSection
+        key={store.provider}
+        provider={store.provider}
+        categories={store.categories}
+        onUpdateItem={(item) => onUpdateItem(list.id, item)}
+        onRemoveItem={(itemId) => onRemoveItem(list.id, itemId)}
+        onEditItem={(item) => setEditingItem(item)}
+      />
+    ))
+  }
 
   async function handleDownloadTicket() {
     if (!ticketRef.current || isGeneratingTicket) return
@@ -277,6 +317,12 @@ export function ActiveList({
               {formatCurrency(list.totalAmount)}
             </span>
           </div>
+          <div className="mt-1 flex items-center justify-between text-xs">
+            <span className="font-semibold text-emerald-600">
+              ✓ SELECCIONADO {formatCurrency(selectedAmount)}
+            </span>
+            <span className="font-medium text-slate-500">PENDIENTE {formatCurrency(pendingAmount)}</span>
+          </div>
           <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-200">
             <div
               className="h-full rounded-full bg-emerald-500 transition-all"
@@ -295,27 +341,124 @@ export function ActiveList({
         />
       </div>
 
-      {stores.length === 0 ? (
+      {totalCount > 0 && (
+        <div className="mt-4 print:hidden">
+          <label htmlFor="list-filter" className="mb-1 block text-sm font-medium text-slate-700">
+            FILTRAR ARTÍCULOS DE LA LISTA
+          </label>
+          <div className="relative">
+            <svg
+              viewBox="0 0 24 24"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="M21 21l-4.35-4.35" />
+            </svg>
+            <input
+              id="list-filter"
+              type="text"
+              autoComplete="off"
+              value={listFilter}
+              onChange={(event) => setListFilter(event.target.value)}
+              className="input pl-10 pr-10"
+              placeholder="FILTRA POR NOMBRE, TIENDA O CATEGORÍA"
+            />
+            {listFilter && (
+              <button
+                type="button"
+                onClick={() => setListFilter('')}
+                aria-label="Limpiar filtro"
+                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {totalCount > 0 && (
+        <div className="mb-4 mt-4 grid grid-cols-2 gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={() => setTab('pending')}
+            className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+              tab === 'pending'
+                ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            PENDIENTES
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                tab === 'pending' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {pendingCount}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('completed')}
+            className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+              tab === 'completed'
+                ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            COMPLETADOS
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                tab === 'completed' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {checkedCount}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {totalCount === 0 ? (
         <p className="mt-10 text-center text-sm text-slate-500 print:text-black">
           AÚN NO HAY ARTÍCULOS. BUSCA UN PRODUCTO ARRIBA PARA COMENZAR TU LISTA.
         </p>
       ) : (
         <>
-          <div className="mt-4 space-y-4 print:space-y-3">
-            {stores.map((store) => (
-              <StoreSection
-                key={store.provider}
-                provider={store.provider}
-                categories={store.categories}
-                onUpdateItem={(item) => onUpdateItem(list.id, item)}
-                onRemoveItem={(itemId) => onRemoveItem(list.id, itemId)}
-                onEditItem={(item) => setEditingItem(item)}
-              />
-            ))}
+          <div className="mt-2 print:hidden">
+            {tab === 'pending' ? (
+              pendingStores.length === 0 ? (
+                <p className="mt-10 text-center text-sm text-slate-500">
+                  {hasFilter
+                    ? `NO SE ENCONTRARON ARTÍCULOS PARA '${normalize(listFilter)}'`
+                    : 'NO HAY ARTÍCULOS PENDIENTES'}
+                </p>
+              ) : (
+                <div className="space-y-4">{renderStores(pendingStores)}</div>
+              )
+            ) : completedStores.length === 0 ? (
+              <p className="mt-10 text-center text-sm text-slate-500">
+                {hasFilter
+                  ? `NO SE ENCONTRARON ARTÍCULOS PARA '${normalize(listFilter)}'`
+                  : 'NO HAY ARTÍCULOS COMPLETADOS'}
+              </p>
+            ) : (
+              <div className="space-y-4">{renderStores(completedStores)}</div>
+            )}
           </div>
-          <div className="mt-4 hidden items-center justify-between border-t-2 border-black pt-2 text-base font-bold text-black print:flex">
-            <span>TOTAL ESTIMADO</span>
-            <span>{formatCurrency(list.totalAmount)}</span>
+
+          <div className="mt-4 hidden print:block">
+            <div className="space-y-3">{renderStores(allStores)}</div>
+            <div className="mt-4 flex items-center justify-between border-t-2 border-black pt-2 text-base font-bold text-black">
+              <span>TOTAL ESTIMADO</span>
+              <span>{formatCurrency(list.totalAmount)}</span>
+            </div>
           </div>
         </>
       )}
@@ -343,7 +486,7 @@ export function ActiveList({
         name={list.name}
         date={list.date}
         totalAmount={list.totalAmount}
-        stores={stores}
+        stores={allStores}
       />
     </div>
   )
